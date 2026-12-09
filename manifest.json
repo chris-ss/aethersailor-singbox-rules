@@ -3,7 +3,7 @@
   "upstream_branch": "main",
   "upstream_commit": "a2559eca00e008131e5c2a2ce1cb4e0db58aeb25",
   "sing_box_version": "1.14.8",
-  "generated_at_utc": "2026-12-09T15:58:25Z",
+  "generated_at_utc": "2026-12-09T16:47:02Z",
   "files": [
     {
       "upstream_file": "rule/Custom_Direct_Domain.yaml",
@@ -107,6 +107,21 @@
       "srs_version": 2,
       "size_bytes": 180,
       "sha256": "7acea4d0a157c2b4a9e1c73cf0a8e0ff556d05d05cad3fc2c6f12b6299d116bb"
+    },
+    {
+      "upstream_file": "rule/Tailscale_STUN.list",
+      "output_file": "tailscale-stun-ip.srs",
+      "kind": "ip-list",
+      "description": "可选 Tailscale STUN 目标 IP",
+      "input_entries": 186,
+      "rule_types": {
+        "IP-CIDR": 93,
+        "IP-CIDR6": 93
+      },
+      "no_resolve_entries": 186,
+      "srs_version": 2,
+      "size_bytes": 866,
+      "sha256": "1b8c966e6a310d584072b44de45e14d42b3f0fc6baed8d440da322b83080641f"
     }
   ]
 }
