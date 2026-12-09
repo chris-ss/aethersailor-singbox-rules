@@ -1,6 +1,15 @@
 # Aethersailor sing-box SRS 自动同步规则集
 
-自动跟踪上游 [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules)（`main` 分支）中指定的 7 份规则文件，严格转换语义并使用固定官方版本 **sing-box 1.14.8** 编译校验为 `.srs` 二进制规则集，发布至本仓库公开的 `rules` 分支，供路由器（如 AX3000T / Momo）一次性配置长期自动订阅。
+本项目每天跟踪 Aethersailor 分流规则，使用 sing-box 1.14.8 编译为可长期订阅的 SRS。
+
+**按需订阅**
+
+- 通用分流（含办公网络）：订阅 4 份 `custom-direct-*` 和 `custom-proxy-*`，直连和代理各有域名、Classical 两份。
+- Steam 下载直连：在上述 4 份基础上，再订阅 `steam-cdn-domain.srs` 和 `steam-cdn-classical.srs`。
+
+只有希望剩余非 80/443 流量直连时，才添加 `custom-port-direct.srs`，并放在已有业务分流规则之后。
+
+**如何判断是否最新**　Actions 计划每天北京时间 10:00 检查上游；只有 SRS 内容变化才更新 `rules` 分支；客户端按自身 `update_interval` 拉取。清单日期记录产物生成时间，即使日期没变，每日检查也可能已正常完成。[Actions 记录](https://github.com/chris-ss/aethersailor-singbox-rules/actions/workflows/update-rules.yml) · [发布清单](https://github.com/chris-ss/aethersailor-singbox-rules/blob/rules/manifest.json)
 
 ---
 

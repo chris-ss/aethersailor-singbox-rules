@@ -128,6 +128,9 @@ jobs:
           python - "${WORK_DIR}/manifest.json" "${WORK_DIR}/.commit_msg" <<'PY'
           import json, sys
           manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          from pathlib import Path
+          notice = "# 规则数据署名\n\n规则来自 [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) 的[来源提交 {sha}](https://github.com/Aethersailor/Custom_OpenClash_Rules/tree/{sha}/rule)。本项目将上游 YAML 转换为 sing-box source JSON，再编译为 SRS。规则数据及转换产物沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。[上游许可证](https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/{sha}/LICENCE)\n".format(sha=manifest["upstream_commit"])
+          Path(sys.argv[1]).with_name("NOTICE.md").write_text(notice, encoding="utf-8")
           lines = [
               f"chore(rules): publish srs from upstream {manifest['upstream_commit'][:12]}",
               "",
@@ -147,7 +150,7 @@ jobs:
 
           git -C "${WORK_DIR}" config user.name "github-actions[bot]"
           git -C "${WORK_DIR}" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "${WORK_DIR}" add *.srs manifest.json
+          git -C "${WORK_DIR}" add *.srs manifest.json NOTICE.md
           git -C "${WORK_DIR}" commit -F "${WORK_DIR}/.commit_msg"
           rm -f "${WORK_DIR}/.commit_msg"
           git -C "${WORK_DIR}" push origin "HEAD:refs/heads/${PUBLISH_BRANCH}"
