@@ -392,7 +392,10 @@ def convert_domain_yaml(yaml_text: str, source_file: str) -> ConversionResult:
 
 def convert_classical_yaml(yaml_text: str, source_file: str) -> ConversionResult:
     """Convert an OpenClash ``behavior: classical`` YAML file to sing-box source JSON."""
-    entries = _load_payload(yaml_text, source_file)
+    return _convert_classical_entries(_load_payload(yaml_text, source_file), source_file)
+
+
+def _convert_classical_entries(entries: list[str], source_file: str) -> ConversionResult:
 
     domains: set[str] = set()
     domain_suffixes: set[str] = set()
@@ -566,6 +569,16 @@ def convert_classical_yaml(yaml_text: str, source_file: str) -> ConversionResult
 
 def convert_rule_yaml(yaml_text: str, kind: str, source_file: str) -> ConversionResult:
     """Dispatch conversion according to rule file kind ('domain' or 'classical')."""
+    if kind == "ip-list":
+        entries = []
+        for number, line in enumerate(yaml_text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.partition(",")[0].upper() not in {"IP-CIDR", "IP-CIDR6"}:
+                raise RuleConversionError(source_file, "expected destination CIDR", entry_index=number, entry_value=line)
+            entries.append(line)
+        return _convert_classical_entries(entries, source_file)
     if kind == "domain":
         return convert_domain_yaml(yaml_text, source_file)
     if kind == "classical":

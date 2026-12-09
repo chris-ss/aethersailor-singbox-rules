@@ -133,6 +133,7 @@ def test_full_7_file_pipeline_and_unknown_syntax_failure(tmp_path: Path) -> None
     upstream_dir.mkdir()
 
     sample_files = {
+        "Tailscale_STUN.list": "# dual-stack STUN\n\nIP-CIDR,192.0.2.42/32,no-resolve\nIP-CIDR6,2001:db8::42/128,no-resolve\n",
         "Custom_Direct_Domain.yaml": "payload:\n  - '+.direct.example'\n  - 'exact.direct.example'\n",
         "Custom_Direct_Classical_IP.yaml": (
             "payload:\n"
@@ -162,6 +163,11 @@ def test_full_7_file_pipeline_and_unknown_syntax_failure(tmp_path: Path) -> None
     )
     assert len(manifest["files"]) == len(RULE_SPECS)
     verify_directory(sing_box, out_ok / "dist")
+    with SingBoxRuleTester(sing_box, out_ok / "dist" / "tailscale-stun-ip.srs") as tester:
+        assert tester.matches("192.0.2.42", 443)
+        assert not tester.matches("192.0.2.43", 443)
+        assert tester.matches("2001:db8::42", 80)
+        assert not tester.matches("2001:db8::43", 80)
 
     # Simulated unknown syntax fails atomically before any .srs is written
     out_fail = tmp_path / "build-fail"

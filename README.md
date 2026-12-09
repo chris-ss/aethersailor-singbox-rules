@@ -15,7 +15,7 @@
 
 ## 1. 公开订阅地址（可直接复制）
 
-所有产物均无需登录或令牌，固定从 `rules` 分支提供，仅在 7 份规则全部转换、编译、反编译校验与运行期语义测试全部通过后，才会通过同一次 Git 提交原子发布；规则内容无变化时不重复提交。
+所有产物均无需登录或令牌，固定从 `rules` 分支提供，仅在 8 份规则全部转换、编译、反编译校验与运行期语义测试全部通过后，才会通过同一次 Git 提交原子发布；规则内容无变化时不重复提交。
 
 | 上游文件（`rule/`） | 发布文件 | 用途 | 公开下载地址 |
 | --- | --- | --- | --- |
@@ -26,8 +26,9 @@
 | `Custom_Port_Direct.yaml` | `custom-port-direct.srs` | 非 80/443 目标端口规则 | `https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-port-direct.srs` |
 | `Steam_CDN_Domain.yaml` | `steam-cdn-domain.srs` | Steam CDN 域名 | `https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/steam-cdn-domain.srs` |
 | `Steam_CDN_Classical_IP.yaml` | `steam-cdn-classical.srs` | Steam CDN IP 等 Classical 规则 | `https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/steam-cdn-classical.srs` |
+| `Tailscale_STUN.list` | `tailscale-stun-ip.srs` | 可选：Tailscale STUN 目标 IP | `https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/tailscale-stun-ip.srs` |
 
-每次发布的元数据清单（上游 Commit SHA、编译器版本、7 份文件输入条目数及产物 SHA-256）：
+每次发布的元数据清单（上游 Commit SHA、编译器版本、8 份文件输入条目数及产物 SHA-256）：
 
 - `https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/manifest.json`
 
@@ -150,6 +151,33 @@
 }
 ```
 
+### 可选：Tailscale STUN 直连
+
+需要 STUN 直连时，在 `route.rule_set` 追加以下对象：
+
+```json
+{
+  "tag": "tailscale-stun-ip",
+  "type": "remote",
+  "format": "binary",
+  "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/tailscale-stun-ip.srs",
+  "http_client": "rules-download",
+  "update_interval": "1d"
+}
+```
+
+在通用分流规则之前添加以下 `route.rules` 条目。SRS 只包含目标 IP，客户端同时限定 UDP 和目标端口 3478。
+
+```json
+{
+  "rule_set": "tailscale-stun-ip",
+  "network": "udp",
+  "port": 3478,
+  "action": "route",
+  "outbound": "direct"
+}
+```
+
 ### 关于 `no-resolve` 与避免额外 DNS 解析的说明
 
 上游 Clash/Mihomo 规则中的 `IP-CIDR,...,no-resolve` 是 Clash 客户端层面的控制标志，**sing-box 的 `.srs` 二进制规则集格式本身不携带 `no-resolve` 语义，也无法仅靠 `.srs` 复刻 Clash 的 DNS 解析策略**。
@@ -170,7 +198,7 @@
 | Classical 逐行解析 | `Custom_Direct_Classical_IP.yaml` 等文件按实际类型解析，完整支持 `IP-CIDR`、`IP-CIDR6`、`SRC-IP-CIDR`、`SRC-IP-CIDR6`、`DST-PORT`（单端口及范围 `start-end` -> `start:end`）、`SRC-PORT`（单端口及范围）、`DOMAIN*`。 |
 | 独立命中（纯 OR 语义） | sing-box 单个 headless rule 对象内混放 `ip_cidr`、`port`、`source_port` 会触发隐式 `AND`。转换器按匹配维度拆分为多个独立 rule 对象放入 `rules[]`，确保同文件内任意一条上游规则独立命中、绝不误写成 `AND`。 |
 | 未知语法显式失败 | 遇到不支持的规则类型、非法 CIDR/域名/端口、未知修饰符、文件缺失或空 `payload`，转换器立即抛出带**来源文件名、条目索引与原始内容**的错误并中止构建，已发布的 `rules` 分支保持上一版完整产物不变。 |
-| 原子更新与变更检测 | 每次运行先固定解析上游 `main` 分支单个 Commit SHA，再拉取全部 7 份 YAML；全部转换、使用固定 **sing-box 1.14.8**（校验官方 tarball SHA-256）编译、反编译等价性校验、运行期真实 sing-box 路由匹配测试通过后，仅在 7 份 `.srs` SHA-256 有变化时以单次提交原子推送至 `rules` 分支。 |
+| 原子更新与变更检测 | 每次运行先固定解析上游 `main` 分支单个 Commit SHA，再拉取全部 8 份源文件；全部转换、使用固定 **sing-box 1.14.8**（校验官方 tarball SHA-256）编译、反编译等价性校验、运行期真实 sing-box 路由匹配测试通过后，仅在 8 份 `.srs` SHA-256 有变化时以单次提交原子推送至 `rules` 分支。 |
 
 ---
 
@@ -191,10 +219,10 @@ pip install -r requirements.txt
 # 运行单元测试 + sing-box 1.14.8 端到端语义测试（需在 PATH 中或通过 SING_BOX_BIN 指定 sing-box 1.14.8）
 pytest -v
 
-# 手动构建全部 7 份规则到 build/dist/
+# 手动构建全部 8 份规则到 build/dist/
 python -m scripts.builder --sing-box sing-box --out-dir build
 
-# 从公开 raw 地址重新下载全部 7 份产物并用 sing-box 1.14.8 验证
+# 从公开 raw 地址重新下载全部 8 份产物并用 sing-box 1.14.8 验证
 python -m scripts.verify_srs \
   --sing-box sing-box \
   --base-url https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules

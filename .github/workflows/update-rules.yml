@@ -92,12 +92,12 @@ jobs:
           fi
           python -m scripts.builder "${ARGS[@]}"
 
-      - name: Verify all 7 compiled .srs artifacts with sing-box ${{ env.SING_BOX_VERSION }}
+      - name: Verify all 8 compiled .srs artifacts with sing-box ${{ env.SING_BOX_VERSION }}
         run: |
           set -euo pipefail
           python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --srs-dir build/dist
 
-      - name: Publish all 7 .srs artifacts atomically to rules branch
+      - name: Publish all 8 .srs artifacts atomically to rules branch
         id: publish
         if: >-
           steps.build.outputs.changed == 'true'
@@ -120,7 +120,7 @@ jobs:
             git worktree add --orphan -b "${PUBLISH_BRANCH}" "${WORK_DIR}"
           fi
 
-          # Remove any stale files in rules branch, then copy the 7 .srs files + manifest.json
+          # Remove any stale files in rules branch, then copy the 8 .srs files + manifest.json
           find "${WORK_DIR}" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
           cp build/dist/*.srs "${WORK_DIR}/"
           cp build/dist/manifest.json "${WORK_DIR}/"
@@ -129,7 +129,7 @@ jobs:
           import json, sys
           manifest = json.load(open(sys.argv[1], encoding="utf-8"))
           from pathlib import Path
-          notice = "# 规则数据署名\n\n规则来自 [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) 的[来源提交 {sha}](https://github.com/Aethersailor/Custom_OpenClash_Rules/tree/{sha}/rule)。本项目将上游 YAML 转换为 sing-box source JSON，再编译为 SRS。规则数据及转换产物沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。[上游许可证](https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/{sha}/LICENCE)\n".format(sha=manifest["upstream_commit"])
+          notice = "# 规则数据署名\n\n规则来自 [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) 的[来源提交 {sha}](https://github.com/Aethersailor/Custom_OpenClash_Rules/tree/{sha}/rule)。本项目将上游 规则源文件转换为 sing-box source JSON，再编译为 SRS。规则数据及转换产物沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。[上游许可证](https://github.com/Aethersailor/Custom_OpenClash_Rules/blob/{sha}/LICENCE)\n".format(sha=manifest["upstream_commit"])
           Path(sys.argv[1]).with_name("NOTICE.md").write_text(notice, encoding="utf-8")
           lines = [
               f"chore(rules): publish srs from upstream {manifest['upstream_commit'][:12]}",

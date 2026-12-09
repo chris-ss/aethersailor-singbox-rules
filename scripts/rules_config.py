@@ -88,4 +88,5 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         kind="classical",
         description="Steam CDN IP 等 Classical 规则",
     ),
+    RuleSpec("Tailscale_STUN.list", "tailscale-stun-ip.srs", "ip-list", "可选 Tailscale STUN 目标 IP"),
 )

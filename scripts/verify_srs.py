@@ -490,14 +490,14 @@ def verify_directory(sing_box_bin: str, srs_dir: Path) -> None:
             )
         print(f"[OK] manifest.json verified ({len(RULE_SPECS)} files, upstream={manifest.get('upstream_commit')})")
 
-    # Verify all 7 files exist and pass runtime sing-box 1.14.8 checks
+    # Verify all 8 files exist and pass runtime sing-box 1.14.8 checks
     for spec in RULE_SPECS:
         srs_path = srs_dir / spec.output_filename
         if not srs_path.is_file():
             raise RuntimeError(f"Missing expected .srs file: {srs_path}")
         verify_single_srs(sing_box_bin, srs_path)
 
-    # Also verify all 7 rule_sets load cleanly together in one sing-box 1.14.8 config
+    # Also verify all 8 rule_sets load cleanly together in one sing-box 1.14.8 config
     with tempfile.TemporaryDirectory(prefix="sb-all7-") as td:
         all_cfg = {
             "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": 1080}],
@@ -540,8 +540,8 @@ def verify_directory(sing_box_bin: str, srs_dir: Path) -> None:
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"Combined 7-rule-set sing-box check failed: {proc.stderr}")
-    print("[OK] All 7 .srs rule-sets validated together with sing-box 1.14.8")
+            raise RuntimeError(f"Combined 8-rule-set sing-box check failed: {proc.stderr}")
+    print("[OK] All 8 .srs rule-sets validated together with sing-box 1.14.8")
 
 
 def download_from_base_url(base_url: str, target_dir: Path) -> None:
@@ -562,7 +562,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify compiled .srs rule-sets with sing-box 1.14.8.")
     parser.add_argument("--sing-box", default="sing-box", help="Path to sing-box 1.14.8 binary")
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--srs-dir", type=Path, help="Local directory containing the 7 .srs files")
+    group.add_argument("--srs-dir", type=Path, help="Local directory containing the 8 .srs files")
     group.add_argument("--base-url", help="Public raw base URL (e.g. https://raw.githubusercontent.com/<owner>/<repo>/rules)")
     args = parser.parse_args(argv)
 
