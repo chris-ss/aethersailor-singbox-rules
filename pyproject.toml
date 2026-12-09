@@ -1,0 +1,17 @@
+[project]
+name = "aethersailor-singbox-rules"
+version = "1.0.0"
+description = "Automated converter publishing Aethersailor/Custom_OpenClash_Rules as sing-box .srs rule-sets"
+requires-python = ">=3.11"
+dependencies = [
+  "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest==8.3.5",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

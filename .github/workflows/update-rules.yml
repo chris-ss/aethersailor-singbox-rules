@@ -1,0 +1,179 @@
+name: Update and Publish SRS Rules
+
+on:
+  schedule:
+    # Daily at 02:00 UTC (10:00 Asia/Shanghai)
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and verify without pushing to the rules branch"
+        required: false
+        default: false
+        type: boolean
+      simulate_unknown_rule:
+        description: "Failure-drill only: inject an invalid rule line to verify fail-fast protection"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-srs-rules
+  cancel-in-progress: false
+
+env:
+  SING_BOX_VERSION: "1.14.8"
+  SING_BOX_LINUX_AMD64_SHA256: "6e8f1df4be5a483351e55a2e6ab24e21b7a2c804d2d787a7899c7a969ee9f9b7"
+  PUBLISH_BRANCH: "rules"
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install official sing-box ${{ env.SING_BOX_VERSION }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz"
+          URL="https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/${ARCHIVE}"
+          curl -fsSL -o "${ARCHIVE}" "${URL}"
+          echo "${SING_BOX_LINUX_AMD64_SHA256}  ${ARCHIVE}" | sha256sum -c -
+          tar -xzf "${ARCHIVE}"
+          install -m 0755 "sing-box-${SING_BOX_VERSION}-linux-amd64/sing-box" /usr/local/bin/sing-box
+          rm -rf "${ARCHIVE}" "sing-box-${SING_BOX_VERSION}-linux-amd64"
+          sing-box version
+
+      - name: Run converter and semantic test suite
+        run: pytest -v
+
+      - name: Fetch existing published rules branch (if present)
+        id: fetch_rules
+        run: |
+          set -euo pipefail
+          rm -rf _existing_rules
+          if git ls-remote --exit-code --heads origin "${PUBLISH_BRANCH}" >/dev/null 2>&1; then
+            git fetch origin "${PUBLISH_BRANCH}"
+            git worktree add --detach _existing_rules "origin/${PUBLISH_BRANCH}"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p _existing_rules
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch upstream @ single commit, convert, compile, and decompile-verify
+        id: build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIMULATE_UNKNOWN_RULE: ${{ inputs.simulate_unknown_rule || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --sing-box /usr/local/bin/sing-box
+            --out-dir build
+            --compare-rules-dir _existing_rules
+            --github-output "$GITHUB_OUTPUT"
+          )
+          if [ -n "${SIMULATE_UNKNOWN_RULE}" ]; then
+            ARGS+=(--inject-invalid-entry "${SIMULATE_UNKNOWN_RULE}")
+          fi
+          python -m scripts.builder "${ARGS[@]}"
+
+      - name: Verify all 7 compiled .srs artifacts with sing-box ${{ env.SING_BOX_VERSION }}
+        run: |
+          set -euo pipefail
+          python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --srs-dir build/dist
+
+      - name: Publish all 7 .srs artifacts atomically to rules branch
+        id: publish
+        if: steps.build.outputs.changed == 'true' && inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          rm -rf "${WORK_DIR}"
+          if [ "${{ steps.fetch_rules.outputs.exists }}" = "true" ]; then
+            git worktree add -B "${PUBLISH_BRANCH}" "${WORK_DIR}" "origin/${PUBLISH_BRANCH}"
+          else
+            git worktree add --orphan -b "${PUBLISH_BRANCH}" "${WORK_DIR}"
+          fi
+
+          # Remove any stale files in rules branch, then copy the 7 .srs files + manifest.json
+          find "${WORK_DIR}" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp build/dist/*.srs "${WORK_DIR}/"
+          cp build/dist/manifest.json "${WORK_DIR}/"
+
+          python - "${WORK_DIR}/manifest.json" "${WORK_DIR}/.commit_msg" <<'PY'
+          import json, sys
+          manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          lines = [
+              f"chore(rules): publish srs from upstream {manifest['upstream_commit'][:12]}",
+              "",
+              f"Upstream: {manifest['upstream_repo']}@{manifest['upstream_commit']}",
+              f"Compiler: sing-box {manifest['sing_box_version']}",
+              "",
+              "Artifacts:",
+          ]
+          for f in manifest["files"]:
+              lines.append(
+                  f"- {f['output_file']}: entries={f['input_entries']} "
+                  f"size={f['size_bytes']}B sha256={f['sha256']}"
+              )
+          with open(sys.argv[2], "w", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          PY
+
+          git -C "${WORK_DIR}" config user.name "github-actions[bot]"
+          git -C "${WORK_DIR}" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "${WORK_DIR}" add *.srs manifest.json
+          git -C "${WORK_DIR}" commit -F "${WORK_DIR}/.commit_msg"
+          rm -f "${WORK_DIR}/.commit_msg"
+          git -C "${WORK_DIR}" push origin "HEAD:refs/heads/${PUBLISH_BRANCH}"
+          PUBLISHED_SHA="$(git -C "${WORK_DIR}" rev-parse HEAD)"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=${PUBLISHED_SHA}" >> "$GITHUB_OUTPUT"
+          git worktree remove --force "${WORK_DIR}"
+
+      - name: Write workflow summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          manifest_path = Path("build/dist/manifest.json")
+          lines = ["## SRS Rule Build Summary", ""]
+          if not manifest_path.is_file():
+              lines.append("Build failed before generating manifest. Existing published `rules` branch was NOT modified.")
+          else:
+              m = json.loads(manifest_path.read_text(encoding="utf-8"))
+              lines.append(f"- **Upstream**: `{m['upstream_repo']}@{m['upstream_commit']}`")
+              lines.append(f"- **Compiler**: `sing-box {m['sing_box_version']}`")
+              lines.append(f"- **Rules Changed**: `{os.environ.get('CHANGED', 'unknown')}`")
+              lines.append(f"- **Published**: `{os.environ.get('PUBLISHED', 'false')}`")
+              lines.append("")
+              lines.append("| Output File | Upstream File | Input Entries | Size (B) | SHA-256 |")
+              lines.append("| --- | --- | ---: | ---: | --- |")
+              for f in m["files"]:
+                  lines.append(
+                      f"| `{f['output_file']}` | `{f['upstream_file']}` | "
+                      f"{f['input_entries']} | {f['size_bytes']} | `{f['sha256']}` |"
+                  )
+          summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+        env:
+          CHANGED: ${{ steps.build.outputs.changed }}
+          PUBLISHED: ${{ steps.publish.outputs.published || 'false' }}
