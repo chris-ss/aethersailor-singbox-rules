@@ -1,0 +1,112 @@
+{
+  "upstream_repo": "Aethersailor/Custom_OpenClash_Rules",
+  "upstream_branch": "main",
+  "upstream_commit": "a2559eca00e008131e5c2a2ce1cb4e0db58aeb25",
+  "sing_box_version": "1.14.8",
+  "generated_at_utc": "2026-12-09T15:58:25Z",
+  "files": [
+    {
+      "upstream_file": "rule/Custom_Direct_Domain.yaml",
+      "output_file": "custom-direct-domain.srs",
+      "kind": "domain",
+      "description": "自定义直连域名",
+      "input_entries": 1497,
+      "rule_types": {
+        "DOMAIN (exact)": 94,
+        "DOMAIN-SUFFIX (+.)": 1403
+      },
+      "no_resolve_entries": 0,
+      "srs_version": 2,
+      "size_bytes": 9516,
+      "sha256": "e68319be10f14324965f57f759a10b698492441fa96b191b8428d64c2c8a45b6"
+    },
+    {
+      "upstream_file": "rule/Custom_Direct_Classical_IP.yaml",
+      "output_file": "custom-direct-classical.srs",
+      "kind": "classical",
+      "description": "自定义直连 IP、源端口和目标端口",
+      "input_entries": 200,
+      "rule_types": {
+        "DST-PORT": 1,
+        "IP-CIDR": 104,
+        "IP-CIDR6": 94,
+        "SRC-PORT": 1
+      },
+      "no_resolve_entries": 198,
+      "srs_version": 2,
+      "size_bytes": 957,
+      "sha256": "0f61bf259bdadc0a0e843d249f3988ad662f79b7562ff7e99d576ce291f03353"
+    },
+    {
+      "upstream_file": "rule/Custom_Proxy_Domain.yaml",
+      "output_file": "custom-proxy-domain.srs",
+      "kind": "domain",
+      "description": "自定义代理域名",
+      "input_entries": 20,
+      "rule_types": {
+        "DOMAIN (exact)": 3,
+        "DOMAIN-SUFFIX (+.)": 17
+      },
+      "no_resolve_entries": 0,
+      "srs_version": 2,
+      "size_bytes": 297,
+      "sha256": "2e58c97504cad8290ad3473c3cd11ed0cecb5f9d1cd79ad657b2200543832201"
+    },
+    {
+      "upstream_file": "rule/Custom_Proxy_Classical_IP.yaml",
+      "output_file": "custom-proxy-classical.srs",
+      "kind": "classical",
+      "description": "自定义代理 Classical 规则",
+      "input_entries": 1,
+      "rule_types": {
+        "IP-CIDR": 1
+      },
+      "no_resolve_entries": 1,
+      "srs_version": 2,
+      "size_bytes": 33,
+      "sha256": "6a571b0e9c0b043915f6939bd17795e3edb2554c7079b6405a8ccecd716b3d6d"
+    },
+    {
+      "upstream_file": "rule/Custom_Port_Direct.yaml",
+      "output_file": "custom-port-direct.srs",
+      "kind": "classical",
+      "description": "非 80/443 目标端口规则",
+      "input_entries": 3,
+      "rule_types": {
+        "DST-PORT": 3
+      },
+      "no_resolve_entries": 0,
+      "srs_version": 2,
+      "size_bytes": 44,
+      "sha256": "6624bdd628bab0202517cb7fbd800481d9fbe7d5d956fdc4b6875fea291e2565"
+    },
+    {
+      "upstream_file": "rule/Steam_CDN_Domain.yaml",
+      "output_file": "steam-cdn-domain.srs",
+      "kind": "domain",
+      "description": "Steam CDN 域名",
+      "input_entries": 3,
+      "rule_types": {
+        "DOMAIN-SUFFIX (+.)": 3
+      },
+      "no_resolve_entries": 0,
+      "srs_version": 2,
+      "size_bytes": 98,
+      "sha256": "60c962d24b9cff58fdbaa0b6186fecbdecc32f1aecb1e5be05700ad85012cb03"
+    },
+    {
+      "upstream_file": "rule/Steam_CDN_Classical_IP.yaml",
+      "output_file": "steam-cdn-classical.srs",
+      "kind": "classical",
+      "description": "Steam CDN IP 等 Classical 规则",
+      "input_entries": 23,
+      "rule_types": {
+        "IP-CIDR": 23
+      },
+      "no_resolve_entries": 23,
+      "srs_version": 2,
+      "size_bytes": 180,
+      "sha256": "7acea4d0a157c2b4a9e1c73cf0a8e0ff556d05d05cad3fc2c6f12b6299d116bb"
+    }
+  ]
+}
