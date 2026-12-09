@@ -171,3 +171,36 @@ class TestChangeDetection:
         # Modify one file -> change detected
         (dist / RULE_SPECS[0].output_filename).write_bytes(b"modified")
         assert compare_published_artifacts(dist, old) is True
+
+
+class TestVerifierProbeSelection:
+    def test_negative_domain_probe_skips_colliding_entries(self) -> None:
+        from scripts.verify_srs import _domain_matches_signature, _pick_non_matching_domain_probe
+
+        sig = {
+            "domain": ["example.com", "sub.example.com", "badother.org"],
+            "domain_suffix": ["other.org"],
+            "domain_keyword": [],
+            "domain_regex": [],
+        }
+        assert _domain_matches_signature("sub.example.com", sig) is True
+        assert _domain_matches_signature("badother.org", sig) is True
+
+        neg_sub = _pick_non_matching_domain_probe(
+            ["sub.example.com", "nonexistent-probe.example.com"], sig
+        )
+        assert neg_sub == "nonexistent-probe.example.com"
+
+        neg_sim = _pick_non_matching_domain_probe(
+            ["badother.org", "nonmatch-other.org"], sig
+        )
+        assert neg_sim == "nonmatch-other.org"
+
+    def test_negative_ip_probe_skips_colliding_cidrs(self) -> None:
+        from scripts.verify_srs import _pick_non_matching_ip
+
+        picked = _pick_non_matching_ip(
+            ["198.51.100.0/24"],
+            ("198.51.100.254", "192.0.2.254"),
+        )
+        assert picked == "192.0.2.254"

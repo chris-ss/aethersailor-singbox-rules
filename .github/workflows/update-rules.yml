@@ -99,9 +99,19 @@ jobs:
 
       - name: Publish all 7 .srs artifacts atomically to rules branch
         id: publish
-        if: steps.build.outputs.changed == 'true' && inputs.dry_run != true
+        if: >-
+          steps.build.outputs.changed == 'true'
+          && steps.build.outputs.publish_allowed == 'true'
+          && inputs.dry_run != true
+          && (inputs.simulate_unknown_rule || '') == ''
+        env:
+          SIMULATE_UNKNOWN_RULE: ${{ inputs.simulate_unknown_rule || '' }}
         run: |
           set -euo pipefail
+          if [ -n "${SIMULATE_UNKNOWN_RULE}" ]; then
+            echo "ERROR: Refusing to publish while simulate_unknown_rule is non-empty." >&2
+            exit 1
+          fi
           WORK_DIR="$(mktemp -d)"
           rm -rf "${WORK_DIR}"
           if [ "${{ steps.fetch_rules.outputs.exists }}" = "true" ]; then
@@ -163,6 +173,12 @@ jobs:
               lines.append(f"- **Upstream**: `{m['upstream_repo']}@{m['upstream_commit']}`")
               lines.append(f"- **Compiler**: `sing-box {m['sing_box_version']}`")
               lines.append(f"- **Rules Changed**: `{os.environ.get('CHANGED', 'unknown')}`")
+              lines.append(f"- **Publish Allowed**: `{os.environ.get('PUBLISH_ALLOWED', 'unknown')}`")
+              if os.environ.get("SIMULATE_UNKNOWN_RULE"):
+                  lines.append(
+                      f"- **Drill Mode (`simulate_unknown_rule`)**: "
+                      f"`{os.environ['SIMULATE_UNKNOWN_RULE']}` (publishing forcibly disabled)"
+                  )
               lines.append(f"- **Published**: `{os.environ.get('PUBLISHED', 'false')}`")
               lines.append("")
               lines.append("| Output File | Upstream File | Input Entries | Size (B) | SHA-256 |")
@@ -176,4 +192,6 @@ jobs:
           PY
         env:
           CHANGED: ${{ steps.build.outputs.changed }}
+          PUBLISH_ALLOWED: ${{ steps.build.outputs.publish_allowed }}
+          SIMULATE_UNKNOWN_RULE: ${{ inputs.simulate_unknown_rule || '' }}
           PUBLISHED: ${{ steps.publish.outputs.published || 'false' }}

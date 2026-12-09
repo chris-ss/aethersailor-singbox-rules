@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from scripts.builder import build_all, compile_and_verify_rule
+from scripts.builder import build_all, compile_and_verify_rule, main as builder_main
 from scripts.converter import RuleConversionError, convert_classical_yaml, convert_domain_yaml
 from scripts.rules_config import RULE_SPECS, RuleSpec
-from scripts.verify_srs import SingBoxRuleTester, verify_directory
+from scripts.verify_srs import SingBoxRuleTester, verify_directory, verify_single_srs
 
 
 def _get_sing_box_bin() -> str:
@@ -174,3 +174,55 @@ def test_full_7_file_pipeline_and_unknown_syntax_failure(tmp_path: Path) -> None
             inject_invalid_entry="UNSUPPORTED-RULE,example.com",
         )
     assert list((out_fail / "dist").glob("*.srs")) == []
+
+    # Simulated VALID rule succeeds build, sets changed=true, AND strictly sets publish_allowed=false
+    out_drill_valid = tmp_path / "build-drill-valid"
+    gh_out = tmp_path / "github_output.txt"
+    rc = builder_main(
+        [
+            "--sing-box",
+            sing_box,
+            "--local-upstream-dir",
+            str(upstream_dir),
+            "--upstream-sha",
+            "0" * 40,
+            "--out-dir",
+            str(out_drill_valid),
+            "--compare-rules-dir",
+            str(out_ok / "dist"),
+            "--inject-invalid-entry",
+            "DST-PORT,59999",
+            "--github-output",
+            str(gh_out),
+        ]
+    )
+    assert rc == 0
+    outputs = dict(
+        line.split("=", 1) for line in gh_out.read_text(encoding="utf-8").splitlines() if "=" in line
+    )
+    assert outputs["changed"] == "true"
+    assert outputs["publish_allowed"] == "false"
+
+
+def test_verifier_avoids_negative_probe_collision_with_other_rules(tmp_path: Path) -> None:
+    """When upstream includes both example.com and sub.example.com, verifier must not false-fail."""
+    sing_box = _get_sing_box_bin()
+    yaml_text = """
+payload:
+  - 'example.com'
+  - 'sub.example.com'
+  - '+.other.org'
+  - 'badother.org'
+"""
+    spec = RuleSpec("Collision_Domain.yaml", "collision-domain.srs", "domain", "test")
+    conv = convert_domain_yaml(yaml_text, "rule/Collision_Domain.yaml")
+
+    source_dir = tmp_path / "source"
+    dist_dir = tmp_path / "dist"
+    decomp_dir = tmp_path / "decomp"
+    for d in (source_dir, dist_dir, decomp_dir):
+        d.mkdir()
+
+    compile_and_verify_rule(sing_box, spec, conv, source_dir, dist_dir, decomp_dir)
+    # Must pick non-colliding negative probes (e.g. nonexistent-probe.example.com and nonmatch-other.org)
+    verify_single_srs(sing_box, dist_dir / spec.output_filename)

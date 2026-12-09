@@ -169,7 +169,7 @@
 - **定时更新**：`.github/workflows/update-rules.yml` 每天 UTC `02:00`（北京时间 `10:00`）自动运行一次。
 - **手动触发**：在 GitHub 仓库 **Actions -> Update and Publish SRS Rules -> Run workflow** 可随时手动执行：
   - `dry_run`：勾选后仅构建和校验，不推送到 `rules` 分支。
-  - `simulate_unknown_rule`：故障演练参数，可注入一条非法规则（如 `UNSUPPORTED-TYPE,example.com`），验证工作流是否显式报错且不改动 `rules` 分支已发布文件。
+  - `simulate_unknown_rule`：故障演练参数，可注入一条测试规则（如 `UNSUPPORTED-TYPE,example.com`），验证工作流是否显式报错且不改动 `rules` 分支已发布文件。**只要该参数非空，工作流均强制禁止发布到 `rules` 分支**（即使误填合法规则也只会跳过发布，绝不污染线上产物）。
 
 ---
 

@@ -451,9 +451,15 @@ def main(argv: list[str] | None = None) -> int:
         changed = compare_published_artifacts(args.out_dir / "dist", args.compare_rules_dir)
         print(f"[DIFF]    SRS artifacts changed: {changed}")
 
+    is_drill = bool(args.inject_invalid_entry)
+    publish_allowed = not is_drill
+    if is_drill:
+        print("[DRILL]   Simulated entry was injected; publishing is strictly disabled.")
+
     if args.github_output is not None:
         with args.github_output.open("a", encoding="utf-8") as f:
             f.write(f"changed={'true' if changed else 'false'}\n")
+            f.write(f"publish_allowed={'true' if publish_allowed else 'false'}\n")
             f.write(f"upstream_sha={manifest['upstream_commit']}\n")
             f.write(f"sing_box_version={manifest['sing_box_version']}\n")
 
