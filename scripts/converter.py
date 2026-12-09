@@ -577,6 +577,10 @@ def convert_rule_yaml(yaml_text: str, kind: str, source_file: str) -> Conversion
                 continue
             if line.partition(",")[0].upper() not in {"IP-CIDR", "IP-CIDR6"}:
                 raise RuleConversionError(source_file, "expected destination CIDR", entry_index=number, entry_value=line)
+            rule_type, _, fields = line.partition(",")
+            expected = "/32" if rule_type.upper() == "IP-CIDR" else "/128"
+            if not fields.partition(",")[0].strip().endswith(expected):
+                raise RuleConversionError(source_file, f"expected host prefix {expected}", entry_index=number, entry_value=line)
             entries.append(line)
         return _convert_classical_entries(entries, source_file)
     if kind == "domain":

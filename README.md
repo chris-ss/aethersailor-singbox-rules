@@ -153,7 +153,7 @@
 
 ### 可选：Tailscale STUN 直连
 
-需要 STUN 直连时，在 `route.rule_set` 追加以下对象：
+地址来自 Tailscale 官方默认 DERP Map，仅含 IPv4 /32、IPv6 /128，不含自建 DERP。需要 STUN 直连时，在 `route.rule_set` 追加以下对象：
 
 ```json
 {

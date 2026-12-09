@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import re
+import socket
+import subprocess
+import time
+from contextlib import ExitStack
 import os
 import shutil
 from pathlib import Path
@@ -169,6 +175,8 @@ def test_full_7_file_pipeline_and_unknown_syntax_failure(tmp_path: Path) -> None
         assert tester.matches("2001:db8::42", 80)
         assert not tester.matches("2001:db8::43", 80)
 
+    _check_stun_route(sing_box, out_ok / "dist" / "tailscale-stun-ip.srs", tmp_path)
+
     # Simulated unknown syntax fails atomically before any .srs is written
     out_fail = tmp_path / "build-fail"
     with pytest.raises(RuleConversionError, match="UNSUPPORTED-RULE"):
@@ -232,3 +240,58 @@ payload:
     compile_and_verify_rule(sing_box, spec, conv, source_dir, dist_dir, decomp_dir)
     # Must pick non-colliding negative probes (e.g. nonexistent-probe.example.com and nonmatch-other.org)
     verify_single_srs(sing_box, dist_dir / spec.output_filename)
+
+def _check_stun_route(binary: str, srs: Path, tmp_path: Path) -> None:
+    section = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8").split("### 可选：Tailscale STUN", 1)[1]
+    subscription, route = [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", section, re.S)[:2]]
+    probes = [("192.0.2.42", 3478, True), ("2001:db8::42", 3478, True),
+              ("192.0.2.42", 3479, False), ("192.0.2.43", 3478, False)]
+    with ExitStack() as stack:
+        def bound(kind):
+            sock = stack.enter_context(socket.socket(socket.AF_INET, kind))
+            sock.bind(("127.0.0.1", 0))
+            sock.settimeout(5)
+            return sock
+
+        hit_udp = bound(socket.SOCK_DGRAM)
+        miss_udp = bound(socket.SOCK_DGRAM)
+        miss_tcp = bound(socket.SOCK_STREAM)
+        miss_tcp.listen()
+        reservations = [bound(socket.SOCK_STREAM) for _ in probes]
+        inbounds = [dict(type="direct", listen="127.0.0.1", listen_port=sock.getsockname()[1],
+                         override_address=addr, override_port=port)
+                    for sock, (addr, port, _) in zip(reservations, probes)]
+        for sock in reservations:
+            sock.close()
+        def redirect(rule, listener):
+            return dict(rule, action="route", outbound="direct", override_address="127.0.0.1",
+                        override_port=listener.getsockname()[1])
+
+        config = {"inbounds": inbounds, "outbounds": [{"type": "direct", "tag": "direct"}],
+                  "route": {"rule_set": [dict(type="local", tag=subscription["tag"], format="binary", path=str(srs))],
+                            "rules": [redirect(route, hit_udp), redirect({"network":"tcp"}, miss_tcp),
+                                      redirect({}, miss_udp)]}}
+        path = tmp_path / "stun-route.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        proc = subprocess.Popen([binary, "run", "-c", str(path)])
+        try:
+            for attempt in range(100):
+                try:
+                    client = socket.create_connection(("127.0.0.1", inbounds[0]["listen_port"]), timeout=1)
+                    break
+                except OSError:
+                    if proc.poll() is not None or attempt == 99:
+                        raise
+                    time.sleep(0.05)
+            with client:
+                client.sendall(b"T")
+                peer, _ = miss_tcp.accept()
+                with peer:
+                    assert peer.recv(1) == b"T"
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                for inbound, (_, _, hit) in zip(inbounds, probes):
+                    sender.sendto(b"U", ("127.0.0.1", inbound["listen_port"]))
+                    assert (hit_udp if hit else miss_udp).recv(1) == b"U"
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
