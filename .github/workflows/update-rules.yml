@@ -159,6 +159,19 @@ jobs:
           echo "commit_sha=${PUBLISHED_SHA}" >> "$GITHUB_OUTPUT"
           git worktree remove --force "${WORK_DIR}"
 
+      - name: Verify public subscription URLs after publication
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/rules"
+          for delay in 0 15 45 90 180; do
+            sleep "$delay"
+            if curl -fsSL "$base/manifest.json" | cmp - build/dist/manifest.json && python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --base-url "$base"; then
+              exit 0
+            fi
+          done
+          exit 1
+
       - name: Write workflow summary
         if: always()
         run: |

@@ -39,10 +39,11 @@
 > **出口与规则优先级由客户端（Momo 模板）决定**：`.srs` 只描述匹配条件，不包含出口动作。
 > 请务必注意规则顺序——`custom-port-direct.srs` 覆盖 `1-79`、`81-442`、`444-65535` 几乎所有非 80/443 目标端口。**如果将 `custom-port-direct` 放在代理域名规则（如 `custom-proxy-domain` 或你的代理规则组）之前，访问代理域名的 `8443` 等非标端口时会被提前匹配走直连！**
 
-以下示例可直接参考并合并进 Momo 的 sing-box 1.14.8 配置模板（请按你的实际出站 tag 替换 `direct`、`proxy` 及 `download_detour`）：
+合并到 Momo 模板时保留现有规则顺序。把可选的 custom-port-direct 放在所有需要优先代理的规则之后、最终兜底之前。按实际出站标签替换 direct 和 proxy，仅保留已订阅的规则引用。下载出口由 HTTP 客户端的 detour 指定。
 
 ```json
 {
+  "http_clients": [{"tag": "rules-download", "detour": "proxy"}],
   "route": {
     "rule_set": [
       {
@@ -50,7 +51,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-direct-domain.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -58,7 +59,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-direct-classical.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -66,7 +67,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-proxy-domain.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -74,7 +75,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-proxy-classical.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -82,7 +83,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/custom-port-direct.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -90,7 +91,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/steam-cdn-domain.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       },
       {
@@ -98,7 +99,7 @@
         "type": "remote",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/chris-ss/aethersailor-singbox-rules/rules/steam-cdn-classical.srs",
-        "download_detour": "proxy",
+        "http_client": "rules-download",
         "update_interval": "1d"
       }
     ],
