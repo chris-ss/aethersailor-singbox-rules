@@ -2,8 +2,8 @@ name: Update and Publish SRS Rules
 
 on:
   schedule:
-    # Daily at 02:00 UTC (10:00 Asia/Shanghai)
-    - cron: "0 2 * * *"
+    # Daily at 21:26 UTC (05:26 Asia/Shanghai)
+    - cron: "26 21 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

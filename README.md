@@ -9,7 +9,7 @@
 
 只有希望剩余非 80/443 流量直连时，才添加 `custom-port-direct.srs`，并放在已有业务分流规则之后。
 
-**如何判断是否最新**　Actions 计划每天北京时间 10:00 检查上游；只有 SRS 内容变化才更新 `rules` 分支；客户端按自身 `update_interval` 拉取。清单日期记录产物生成时间，即使日期没变，每日检查也可能已正常完成。[Actions 记录](https://github.com/chris-ss/aethersailor-singbox-rules/actions/workflows/update-rules.yml) · [发布清单](https://github.com/chris-ss/aethersailor-singbox-rules/blob/rules/manifest.json)
+**如何判断是否最新**　Actions 计划每天北京时间 05:26 检查上游；只有 SRS 内容变化才更新 `rules` 分支；客户端按自身 `update_interval` 拉取。清单日期记录产物生成时间，即使日期没变，每日检查也可能已正常完成。[Actions 记录](https://github.com/chris-ss/aethersailor-singbox-rules/actions/workflows/update-rules.yml) · [发布清单](https://github.com/chris-ss/aethersailor-singbox-rules/blob/rules/manifest.json)
 
 ---
 
@@ -204,7 +204,7 @@
 
 ## 4. 自动化更新与手动触发
 
-- **定时更新**：`.github/workflows/update-rules.yml` 每天 UTC `02:00`（北京时间 `10:00`）自动运行一次。
+- **定时更新**：`.github/workflows/update-rules.yml` 每天 UTC `21:26`（北京时间 `05:26`）自动运行一次。
 - **手动触发**：在 GitHub 仓库 **Actions -> Update and Publish SRS Rules -> Run workflow** 可随时手动执行：
   - `dry_run`：勾选后仅构建和校验，不推送到 `rules` 分支。
   - `simulate_unknown_rule`：故障演练参数，可注入一条测试规则（如 `UNSUPPORTED-TYPE,example.com`），验证工作流是否显式报错且不改动 `rules` 分支已发布文件。**只要该参数非空，工作流均强制禁止发布到 `rules` 分支**（即使误填合法规则也只会跳过发布，绝不污染线上产物）。
