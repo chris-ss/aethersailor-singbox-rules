@@ -1,24 +1,24 @@
 {
   "upstream_repo": "Aethersailor/Custom_OpenClash_Rules",
   "upstream_branch": "main",
-  "upstream_commit": "1962d8e3e10d2c8e8b1db77a9bfbc8ffc3e9b00a",
+  "upstream_commit": "720552225323d714bfdeb513a086d0e515f308b5",
   "sing_box_version": "1.14.8",
-  "generated_at_utc": "2026-12-16T09:31:39Z",
+  "generated_at_utc": "2026-12-17T01:50:08Z",
   "files": [
     {
       "upstream_file": "rule/Custom_Direct_Domain.yaml",
       "output_file": "custom-direct-domain.srs",
       "kind": "domain",
       "description": "自定义直连域名",
-      "input_entries": 1548,
+      "input_entries": 1550,
       "rule_types": {
         "DOMAIN (exact)": 94,
-        "DOMAIN-SUFFIX (+.)": 1454
+        "DOMAIN-SUFFIX (+.)": 1456
       },
       "no_resolve_entries": 0,
       "srs_version": 2,
-      "size_bytes": 9849,
-      "sha256": "8ee7ca8294998ef275a7f9f6a966ae8648a8a6f5b0d8b9cca6c1827b37f3b5e3"
+      "size_bytes": 9839,
+      "sha256": "9c490b1b273609f6298aca6ebd01fcd939d54c936756ba5b85203e7feec4e94e"
     },
     {
       "upstream_file": "rule/Custom_Direct_Classical_IP.yaml",
