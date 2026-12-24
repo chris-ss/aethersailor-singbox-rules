@@ -6,16 +6,18 @@ import argparse
 import hashlib
 import ipaddress
 import json
-import os
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from scripts.converter import ConversionResult, RuleConversionError, convert_rule_yaml
+from scripts.http_utils import (
+    github_headers as _github_headers,
+    http_get_bytes as _http_get_bytes,
+    resolve_upstream_commit_sha,
+)
 from scripts.rules_config import (
     RULE_SPECS,
     SING_BOX_VERSION,
@@ -38,47 +40,6 @@ _ALLOWED_GROUPS = (
     _DST_PORT_FIELDS,
     _SRC_PORT_FIELDS,
 )
-
-
-def _github_headers() -> dict[str, str]:
-    headers = {
-        "User-Agent": "aethersailor-singbox-rules-builder/1.0",
-        "Accept": "application/vnd.github+json",
-    }
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    return headers
-
-
-def _http_get_bytes(url: str, *, use_github_headers: bool = False) -> bytes:
-    req = urllib.request.Request(
-        url,
-        headers=_github_headers() if use_github_headers else {"User-Agent": "aethersailor-singbox-rules-builder/1.0"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            if resp.status != 200:
-                raise RuntimeError(f"HTTP {resp.status} fetching {url}")
-            return resp.read()
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code} fetching {url}: {exc.reason}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Network error fetching {url}: {exc.reason}") from exc
-
-
-def resolve_upstream_commit_sha(
-    owner: str = UPSTREAM_OWNER,
-    repo: str = UPSTREAM_REPO,
-    branch: str = UPSTREAM_BRANCH,
-) -> str:
-    """Resolve the exact HEAD commit SHA of upstream branch so all 7 files share one commit."""
-    url = f"https://api.github.com/repos/{owner}/{repo}/commits/{branch}"
-    data = json.loads(_http_get_bytes(url, use_github_headers=True).decode("utf-8"))
-    sha = data.get("sha")
-    if not isinstance(sha, str) or len(sha) != 40:
-        raise RuntimeError(f"Unexpected commit SHA payload from {url}: {data!r}")
-    return sha
 
 
 def fetch_upstream_file(

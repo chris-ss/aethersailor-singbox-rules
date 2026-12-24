@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: publish-srs-rules
@@ -32,6 +33,7 @@ env:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout main branch
         uses: actions/checkout@v4
@@ -41,24 +43,6 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Install official sing-box ${{ env.SING_BOX_VERSION }}
-        run: |
-          set -euo pipefail
-          ARCHIVE="sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz"
-          URL="https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/${ARCHIVE}"
-          curl -fsSL -o "${ARCHIVE}" "${URL}"
-          echo "${SING_BOX_LINUX_AMD64_SHA256}  ${ARCHIVE}" | sha256sum -c -
-          tar -xzf "${ARCHIVE}"
-          install -m 0755 "sing-box-${SING_BOX_VERSION}-linux-amd64/sing-box" /usr/local/bin/sing-box
-          rm -rf "${ARCHIVE}" "sing-box-${SING_BOX_VERSION}-linux-amd64"
-          sing-box version
-
-      - name: Run converter and semantic test suite
-        run: pytest -v
 
       - name: Fetch existing published rules branch (if present)
         id: fetch_rules
@@ -74,16 +58,65 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check upstream commit (fast-path skip on schedule)
+        id: check_upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m scripts.check_upstream \
+            --existing-rules-dir _existing_rules \
+            --event-name "${{ github.event_name }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        if: steps.check_upstream.outputs.should_build == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Cache official sing-box ${{ env.SING_BOX_VERSION }}
+        id: cache_sing_box
+        if: steps.check_upstream.outputs.should_build == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/sing-box/${{ env.SING_BOX_VERSION }}
+          key: sing-box-linux-amd64-${{ env.SING_BOX_VERSION }}-${{ env.SING_BOX_LINUX_AMD64_SHA256 }}
+
+      - name: Install official sing-box ${{ env.SING_BOX_VERSION }}
+        if: steps.check_upstream.outputs.should_build == 'true'
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${HOME}/.local/sing-box/${SING_BOX_VERSION}"
+          CACHED_BIN="${CACHE_DIR}/sing-box"
+          if [ ! -x "${CACHED_BIN}" ]; then
+            ARCHIVE="sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz"
+            URL="https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/${ARCHIVE}"
+            curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 15 --max-time 60 -o "${ARCHIVE}" "${URL}"
+            echo "${SING_BOX_LINUX_AMD64_SHA256}  ${ARCHIVE}" | sha256sum -c -
+            tar -xzf "${ARCHIVE}"
+            mkdir -p "${CACHE_DIR}"
+            install -m 0755 "sing-box-${SING_BOX_VERSION}-linux-amd64/sing-box" "${CACHED_BIN}"
+            rm -rf "${ARCHIVE}" "sing-box-${SING_BOX_VERSION}-linux-amd64"
+          fi
+          install -m 0755 "${CACHED_BIN}" /usr/local/bin/sing-box
+          sing-box version
+
+      - name: Run converter and semantic test suite
+        if: steps.check_upstream.outputs.should_build == 'true'
+        run: pytest -v
+
       - name: Fetch upstream @ single commit, convert, compile, and decompile-verify
         id: build
+        if: steps.check_upstream.outputs.should_build == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SIMULATE_UNKNOWN_RULE: ${{ inputs.simulate_unknown_rule || '' }}
+          UPSTREAM_SHA: ${{ steps.check_upstream.outputs.upstream_sha }}
         run: |
           set -euo pipefail
           ARGS=(
             --sing-box /usr/local/bin/sing-box
             --out-dir build
+            --upstream-sha "${UPSTREAM_SHA}"
             --compare-rules-dir _existing_rules
             --github-output "$GITHUB_OUTPUT"
           )
@@ -93,6 +126,7 @@ jobs:
           python -m scripts.builder "${ARGS[@]}"
 
       - name: Verify all 8 compiled .srs artifacts with sing-box ${{ env.SING_BOX_VERSION }}
+        if: steps.check_upstream.outputs.should_build == 'true'
         run: |
           set -euo pipefail
           python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --srs-dir build/dist
@@ -100,7 +134,8 @@ jobs:
       - name: Publish all 8 .srs artifacts atomically to rules branch
         id: publish
         if: >-
-          steps.build.outputs.changed == 'true'
+          steps.check_upstream.outputs.should_build == 'true'
+          && steps.build.outputs.changed == 'true'
           && steps.build.outputs.publish_allowed == 'true'
           && inputs.dry_run != true
           && (inputs.simulate_unknown_rule || '') == ''
@@ -166,7 +201,7 @@ jobs:
           base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/rules"
           for delay in 0 15 45 90 180; do
             sleep "$delay"
-            if curl -fsSL "$base/manifest.json" | cmp - build/dist/manifest.json && python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --base-url "$base"; then
+            if curl -fsSL --connect-timeout 15 --max-time 30 "$base/manifest.json" | cmp - build/dist/manifest.json && python -m scripts.verify_srs --sing-box /usr/local/bin/sing-box --base-url "$base"; then
               exit 0
             fi
           done
@@ -175,14 +210,18 @@ jobs:
       - name: Write workflow summary
         if: always()
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import json, os
           from pathlib import Path
 
           summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
           manifest_path = Path("build/dist/manifest.json")
           lines = ["## SRS Rule Build Summary", ""]
-          if not manifest_path.is_file():
+          if os.environ.get("SHOULD_BUILD") == "false":
+              lines.append("- **Status**: `skipped` (no upstream commit changes)")
+              lines.append(f"- **Upstream SHA**: `{os.environ.get('UPSTREAM_SHA', 'unknown')}`")
+              lines.append(f"- **Reason**: {os.environ.get('SKIP_REASON', 'up to date')}")
+          elif not manifest_path.is_file():
               lines.append("Build failed before generating manifest. Existing published `rules` branch was NOT modified.")
           else:
               m = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -207,7 +246,39 @@ jobs:
           summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
         env:
+          SHOULD_BUILD: ${{ steps.check_upstream.outputs.should_build || 'true' }}
+          UPSTREAM_SHA: ${{ steps.check_upstream.outputs.upstream_sha || '' }}
+          SKIP_REASON: ${{ steps.check_upstream.outputs.reason || '' }}
           CHANGED: ${{ steps.build.outputs.changed }}
           PUBLISH_ALLOWED: ${{ steps.build.outputs.publish_allowed }}
           SIMULATE_UNKNOWN_RULE: ${{ inputs.simulate_unknown_rule || '' }}
           PUBLISHED: ${{ steps.publish.outputs.published || 'false' }}
+
+      - name: Notify via GitHub Issue on failure
+        if: failure() && (inputs.simulate_unknown_rule || '') == ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.alert_issue fail \
+            --repo "${GITHUB_REPOSITORY}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --event-name "${GITHUB_EVENT_NAME}" \
+            --run-number "${GITHUB_RUN_NUMBER}" \
+            --upstream-sha "${{ steps.check_upstream.outputs.upstream_sha || '' }}"
+
+      - name: Close open alert Issue on recovery
+        if: success() && (inputs.simulate_unknown_rule || '') == '' && inputs.dry_run != true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ "${{ steps.check_upstream.outputs.should_build }}" != "true" ]; then
+            EXTRA_ARGS+=(--skipped)
+          fi
+          python3 -m scripts.alert_issue recover \
+            --repo "${GITHUB_REPOSITORY}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --run-number "${GITHUB_RUN_NUMBER}" \
+            "${EXTRA_ARGS[@]}"

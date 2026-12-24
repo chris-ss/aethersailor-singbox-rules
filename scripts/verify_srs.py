@@ -19,7 +19,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +27,7 @@ from scripts.builder import (
     check_sing_box_version,
     sha256_file,
 )
+from scripts.http_utils import http_get_bytes
 from scripts.rules_config import RULE_SPECS, SING_BOX_VERSION
 
 
@@ -498,7 +498,7 @@ def verify_directory(sing_box_bin: str, srs_dir: Path) -> None:
         verify_single_srs(sing_box_bin, srs_path)
 
     # Also verify all 8 rule_sets load cleanly together in one sing-box 1.14.8 config
-    with tempfile.TemporaryDirectory(prefix="sb-all7-") as td:
+    with tempfile.TemporaryDirectory(prefix="sb-all8-") as td:
         all_cfg = {
             "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": 1080}],
             "outbounds": [
@@ -516,6 +516,12 @@ def verify_directory(sing_box_bin: str, srs_dir: Path) -> None:
                     for spec in RULE_SPECS
                 ],
                 "rules": [
+                    {
+                        "rule_set": ["tailscale-stun-ip"],
+                        "network": "udp",
+                        "port": 3478,
+                        "outbound": "direct",
+                    },
                     {"rule_set": ["custom-proxy-domain", "custom-proxy-classical"], "outbound": "proxy"},
                     {
                         "rule_set": [
@@ -531,7 +537,7 @@ def verify_directory(sing_box_bin: str, srs_dir: Path) -> None:
                 "final": "proxy",
             },
         }
-        cfg_file = Path(td) / "all7.json"
+        cfg_file = Path(td) / "all8.json"
         cfg_file.write_text(json.dumps(all_cfg, indent=2), encoding="utf-8")
         proc = subprocess.run(
             [sing_box_bin, "check", "-c", str(cfg_file)],
@@ -549,11 +555,7 @@ def download_from_base_url(base_url: str, target_dir: Path) -> None:
     names = [spec.output_filename for spec in RULE_SPECS] + ["manifest.json"]
     for name in names:
         url = f"{base}/{name}"
-        req = urllib.request.Request(url, headers={"User-Agent": "aethersailor-singbox-rules-verifier/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            if resp.status != 200:
-                raise RuntimeError(f"HTTP {resp.status} downloading {url}")
-            data = resp.read()
+        data = http_get_bytes(url, user_agent="aethersailor-singbox-rules-verifier/1.0")
         (target_dir / name).write_bytes(data)
         print(f"[DOWNLOAD] {url} ({len(data)} B)")
 
